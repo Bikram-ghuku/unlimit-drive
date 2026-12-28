@@ -1,0 +1,10 @@
+# On the server: ~/setu/sites/car.location
+location = /car { return 301 /car/$is_args$args; }
+location /car/ {
+    resolver 127.0.0.11 valid=30s; # looked up per request, so the main site still starts if the game is down
+    set $car http://car:80;
+    proxy_pass $car;               # no path here: the container expects the full /car/... address
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header Connection "";
+}

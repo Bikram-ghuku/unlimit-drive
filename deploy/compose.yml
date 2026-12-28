@@ -1,0 +1,9 @@
+# On the server: ~/car/compose.yml
+services:
+  car: # nginx finds the game by this name
+    image: ${CAR_IMAGE:?set CAR_IMAGE in .env}
+    restart: unless-stopped
+    mem_limit: 32m
+    networks: [deploy_default]
+networks:
+  deploy_default: { external: true }

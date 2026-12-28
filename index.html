@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Unlimited Drive: free open-world driving game in your browser</title>
+  <meta name="description" content="Free 3D driving game in your browser with an endless open world. Highways, country roads, fuel stops and races, with real gears and a clutch. No download." />
+  <link rel="canonical" href="%VITE_SITE_URL%" />
+  <meta name="robots" content="index, follow, max-image-preview:large" />
+  <meta name="theme-color" content="#141415" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Unlimited Drive" />
+  <meta property="og:title" content="Unlimited Drive: an endless driving game in your browser" />
+  <meta property="og:description" content="Free 3D driving game in your browser with an endless open world. Highways, country roads, fuel stops and races, with real gears and a clutch. No download." />
+  <meta property="og:url" content="%VITE_SITE_URL%" />
+  <meta property="og:image" content="%VITE_SITE_URL%og.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="A red car on a road through hills and pine trees" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "VideoGame", "name": "Unlimited Drive", "url": "%VITE_SITE_URL%", "image": "%VITE_SITE_URL%og.jpg", "description": "Free 3D driving game in your browser with an endless open world. Highways, country roads, fuel stops and races, with real gears and a clutch. No download.", "genre": ["Driving", "Racing", "Simulation"], "gamePlatform": "Web browser", "applicationCategory": "Game", "operatingSystem": "Any", "playMode": "SinglePlayer", "inLanguage": "en", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icon-180.png" />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <canvas id="view" role="img" aria-label="Driving view"></canvas>
+
+  <div id="hud" hidden>
+    <canvas id="minimap"></canvas>
+    <div id="gauge">
+      <canvas id="dial"></canvas>
+      <em id="gear">1</em>
+      <b id="speed">0</b>
+      <small id="units">km/h</small>
+    </div>
+    <div id="race" hidden>
+      <div class="place"><b id="place">1</b><span id="of">/ 8</span></div>
+      <dl>
+        <dt id="laplabel">Lap</dt><dd id="lap">1 / 3</dd>
+        <dt>Time</dt><dd id="time">0:00.0</dd>
+        <dt>Best</dt><dd id="best">None yet</dd>
+      </dl>
+    </div>
+    <div id="split" role="status"></div>
+    <div id="count"></div>
+    <div id="notice" role="status"></div>
+    <button id="menuBtn" type="button">Menu</button>
+  </div>
+
+  <section id="title" class="screen">
+    <div class="panel">
+      <h1>Unlimited Drive</h1>
+      <p>A free driving game with an endless open world. Pick a direction and go, or find a race on the map.</p>
+      <noscript><p>Unlimited Drive needs JavaScript and WebGL 2 to run.</p></noscript>
+      <button id="go" class="main" type="button" disabled>Building the road…</button>
+      <label class="line">Gearbox <select id="titleGearbox"><option value="automatic">Automatic</option><option value="manual">Manual</option><option value="clutch">Manual with clutch</option></select></label>
+      <table class="keys">
+        <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows</td><td>Drive</td></tr>
+        <tr data-gear="automatic"><td><kbd>Q</kbd></td><td>Hold a lower gear to slow down</td></tr>
+        <tr data-gear="manual clutch"><td><kbd>E</kbd><kbd>Q</kbd></td><td>Gear up, gear down</td></tr>
+        <tr data-gear="clutch"><td><kbd>Shift</kbd></td><td>Clutch</td></tr>
+        <tr><td><kbd>Space</kbd></td><td>Handbrake</td></tr>
+        <tr><td><kbd>M</kbd></td><td>Map and races</td></tr>
+        <tr><td><kbd>C</kbd></td><td>Change camera</td></tr>
+        <tr><td><kbd>R</kbd></td><td>Back to the road</td></tr>
+        <tr><td><kbd>L</kbd></td><td>Headlights</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td>Pause and settings</td></tr>
+      </table>
+      <p class="fine">Gamepads work too: triggers to drive, B for the handbrake, bumpers for gears, right stick down for the clutch.</p>
+    </div>
+  </section>
+
+  <section id="pause" class="screen" hidden>
+    <div class="panel">
+      <h2>Paused</h2>
+      <button id="resume" class="main" type="button">Keep driving</button>
+      <div id="raceActions" class="pair" hidden>
+        <button id="restart" type="button">Restart race</button><button id="quit" type="button">Leave race</button>
+      </div>
+      <form id="settings">
+        <label>Graphics <select name="quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+        <label>Gearbox <select name="gearbox"><option value="automatic">Automatic</option><option value="manual">Manual</option><option value="clutch">Manual with clutch</option></select></label>
+        <label>Time of day <select name="clock"><option value="moving">Moving</option><option value="morning">Morning</option><option value="noon">Noon</option><option value="sunset">Sunset</option><option value="night">Night</option></select></label>
+        <label>Weather <select name="weather"><option value="changing">Changing</option><option value="clear">Clear</option><option value="rain">Rain</option></select></label>
+        <label>Speed in <select name="units"><option>km/h</option><option>mph</option></select></label>
+        <label>Car colour <input type="color" name="color" /></label>
+        <label>Volume <input type="range" name="volume" min="0" max="1" step="0.05" /></label>
+      </form>
+      <form id="world">
+        <label for="seed">World name</label>
+        <div class="pair"><input id="seed" name="seed" maxlength="40" autocomplete="off" /><button type="submit">Go there</button></div>
+        <p class="fine">Each name is a different world. The same name always gives the same one.</p>
+      </form>
+    </div>
+  </section>
+
+  <section id="map" class="screen" hidden>
+    <canvas id="bigmap"></canvas>
+    <p id="maphint">Drag to move, scroll to zoom. Choose a flag to see the race.</p>
+    <button id="closeMap" type="button">Close map</button>
+  </section>
+
+  <section id="setup" class="screen" hidden>
+    <div class="panel">
+      <h2 id="routeName"></h2>
+      <p id="routeInfo"></p>
+      <form id="raceForm">
+        <label>Mode <select name="mode"><option value="race">Race against others</option><option value="trial">Time trial</option></select></label>
+        <label data-for="circuit">Laps <select name="laps"><option>1</option><option>2</option><option>3</option><option>5</option></select></label>
+        <label data-for="race">Opponents <select name="opponents"><option>1</option><option>3</option><option>5</option><option selected>7</option></select></label>
+        <label data-for="race">Difficulty <select name="level"><option value="easy">Easy</option><option value="medium" selected>Medium</option><option value="hard">Hard</option></select></label>
+        <p id="routeBest" class="fine"></p>
+        <button class="main" type="submit">Go to the start line</button>
+      </form>
+      <div class="pair"><button id="share" type="button">Copy link</button><button id="cancelSetup" type="button">Not now</button></div>
+    </div>
+  </section>
+
+  <section id="results" class="screen" hidden>
+    <div class="panel">
+      <h2 id="resTitle"></h2>
+      <p id="resNote"></p>
+      <ol id="resList"></ol>
+      <button id="again" class="main" type="button">Race again</button>
+      <button id="done" type="button">Back to the road</button>
+    </div>
+  </section>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
