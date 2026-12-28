@@ -1,7 +1,7 @@
 # Tests every change. On main it also publishes the Docker image the server runs.
 name: build
 on:
-  push: { branches: [main] }
+  push: { branches: [main], paths-ignore: ["**.md", "docs/**"] }
   pull_request:
   workflow_dispatch:
 permissions:
