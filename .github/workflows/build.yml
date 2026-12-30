@@ -13,7 +13,7 @@ jobs:
     timeout-minutes: 15
     strategy:
       fail-fast: false
-      matrix: { suite: [world, roads, race, gears, drive] }
+      matrix: { suite: [world, campus, roads, race, gears, drive] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -35,6 +35,7 @@ jobs:
           docker run -d --name game -p 8080:80 game:ci && sleep 2
           curl -fsS localhost:8080/car/ | grep -q 'rel="canonical"'
           curl -fsS localhost:8080/car/sitemap.xml | grep -q '<loc>https'
+          curl -fsSL localhost:8080/car/iitkgp | grep -q "<title>IIT Kharagpur"
 
   publish:
     needs: [test, image]
