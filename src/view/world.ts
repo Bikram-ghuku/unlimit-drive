@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { CHUNK, ITEM, type Kind, KINDS, LOD_CELLS, type MeshData, type Terrain } from '../world/terrain';
+import type { CampusNet } from '../world/campus';
+import type { CampusView } from './campus';
 import type { Jobs } from '../world/jobs';
 import { along, type Edge, FORECOURT_LEN, reach, type RoadKind, ROADS, CELL } from '../world/roads';
 import { type Model, sceneryModels, tint } from './models';
@@ -155,7 +157,14 @@ export class WorldView {
     }
   }
 
+  private campus: CampusView | null = null;
+  /** The fixed map's roads and buildings are drawn in large joined pieces. */
+  useCampus(C: typeof CampusView) {
+    this.campus = new C(this.terrain.roads as CampusNet, this.statics, this.origin, this.road, this.padMat, (e) => this.ribbon(e));
+  }
+
   private updateRoads(x: number, z: number) {
+    if (this.terrain.fixed) { this.campus?.update(x, z, (this.quality.view + 0.5) * CHUNK, this.glow.emissiveIntensity); return; }
     const far = (this.quality.view + 0.5) * CHUNK, net = this.terrain.roads;
     const want = new Set<string>(), nodes = new Set<string>();
     let built = 0;

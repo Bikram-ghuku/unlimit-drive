@@ -1,6 +1,6 @@
 import { rand } from '../world/noise';
 import type { RoadNet } from '../world/roads';
-import { type Node, type Path, routePath, TRIM } from './path';
+import { type Node, type Path, routePath } from './path';
 
 export interface Route {
   id: string; name: string; kind: 'circuit' | 'sprint';
@@ -27,6 +27,12 @@ export function routeAt(roads: RoadNet, cx: number, cz: number): Route | null {
 }
 
 function generate(roads: RoadNet, id: string, cx: number, cz: number): Route | null {
+  if (roads.races) {
+    const r = cz ? undefined : roads.races[cx];
+    if (!r) return null;
+    const p = routePath(roads, r.nodes, r.kind === 'circuit', START_CIRCUIT).at(r.kind === 'circuit' ? 0 : START_SPRINT);
+    return { id, ...r, x: p.x, z: p.z };
+  }
   const R = (c: number) => rand(roads.seed, cx, cz, 900 + c);
   if (R(0) > 0.75 && (cx || cz)) return null;
   const i = cx * RACE_CELL, j = cz * RACE_CELL;
@@ -39,7 +45,7 @@ function generate(roads: RoadNet, id: string, cx: number, cz: number): Route | n
   if (!nodes) { kind = 'sprint'; nodes = walk(roads, i, j, 4 + Math.floor(R(3) * 5), (n) => R(20 + n)); }
   if (!nodes || nodes.length < 4) return null;
   if (kind === 'circuit' && R(4) < 0.5) nodes = [nodes[0], ...nodes.slice(1).reverse()];
-  const first = roads.between(nodes[0], nodes[1])!, along = kind === 'circuit' ? START_CIRCUIT + TRIM : TRIM + START_SPRINT;
+  const first = roads.between(nodes[0], nodes[1])!, along = kind === 'circuit' ? START_CIRCUIT + roads.trim : roads.trim + START_SPRINT;
   const e = first.edge, q = Math.round((first.reversed ? e.len - along : along) / e.ds);
   const word = FIRST[Math.floor(R(5) * FIRST.length)], tail = (kind === 'circuit' ? LOOP : RUN)[Math.floor(R(6) * 4)];
   return { id, name: `${word} ${tail}`, kind, nodes, x: e.x[q], z: e.z[q], laps: kind === 'circuit' ? (nodes.length > 6 ? 2 : 3) : 1 };
@@ -70,6 +76,7 @@ function walk(roads: RoadNet, i: number, j: number, legs: number, R: (n: number)
 }
 
 export function routesNear(roads: RoadNet, x: number, z: number, radius: number, cell: number): Route[] {
+  if (roads.races) return roads.races.map((_, i) => routeAt(roads, i, 0)!).filter((r) => Math.hypot(r.x - x, r.z - z) < radius);
   const c = cell * RACE_CELL, out: Route[] = [];
   for (let a = Math.floor((x - radius) / c) - 1; a <= Math.floor((x + radius) / c); a++)
     for (let b = Math.floor((z - radius) / c) - 1; b <= Math.floor((z + radius) / c); b++) {

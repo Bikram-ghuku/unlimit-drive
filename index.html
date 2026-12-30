@@ -51,7 +51,7 @@
   <section id="title" class="screen">
     <div class="panel">
       <h1>Unlimited Drive</h1>
-      <p>A free driving game with an endless open world. Pick a direction and go, or find a race on the map.</p>
+      <p id="pitch">A free driving game with an endless open world. Pick a direction and go, or find a race on the map.</p>
       <noscript><p>Unlimited Drive needs JavaScript and WebGL 2 to run.</p></noscript>
       <button id="go" class="main" type="button" disabled>Building the road…</button>
       <label class="line">Gearbox <select id="titleGearbox"><option value="automatic">Automatic</option><option value="manual">Manual</option><option value="clutch">Manual with clutch</option></select></label>
@@ -67,6 +67,7 @@
         <tr><td><kbd>L</kbd></td><td>Headlights</td></tr>
         <tr><td><kbd>Esc</kbd></td><td>Pause and settings</td></tr>
       </table>
+      <p id="campusLink" class="fine"><a href="./iitkgp/">Drive around the IIT Kharagpur campus</a></p>
       <p class="fine">Gamepads work too: triggers to drive, B for the handbrake, bumpers for gears, right stick down for the clutch.</p>
     </div>
   </section>
@@ -90,7 +91,7 @@
       <form id="world">
         <label for="seed">World name</label>
         <div class="pair"><input id="seed" name="seed" maxlength="40" autocomplete="off" /><button type="submit">Go there</button></div>
-        <p class="fine">Each name is a different world. The same name always gives the same one.</p>
+        <p class="fine">Each name is a different world. The same name always gives the same one. <b>iitkgp</b> is the real IIT Kharagpur campus.</p>
       </form>
     </div>
   </section>
@@ -98,6 +99,7 @@
   <section id="map" class="screen" hidden>
     <canvas id="bigmap"></canvas>
     <p id="maphint">Drag to move, scroll to zoom. Choose a flag to see the race.</p>
+    <p id="credit" hidden>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></p>
     <button id="closeMap" type="button">Close map</button>
   </section>
 

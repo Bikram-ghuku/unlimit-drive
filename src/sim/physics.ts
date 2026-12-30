@@ -96,6 +96,10 @@ export class Physics {
           add(RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2), x + px * Math.cos(r) + pz * Math.sin(r), y + h / 2, z - px * Math.sin(r) + pz * Math.cos(r), r);
         part(13, 3.4, 4.5, 0, -6.4); part(8.4, 1.6, 1, 0, 2); part(0.4, 6, 0.4, -16, 8);
       });
+      for (let i = 0, w = data.walls; w && i < w.length; i += 5) { // half a metre thick, tall enough to stop a car anywhere
+        const y = data.heights[Math.round((w[i] / CHUNK) * n) * (n + 1) + Math.round((w[i + 1] / CHUNK) * n)];
+        add(RAPIER.ColliderDesc.cuboid(0.25, w[i + 3] / 2, w[i + 2]), w[i], y + w[i + 3] / 2 - 0.5, w[i + 1], w[i + 4]);
+      }
       each(data.scenery.house, (x, y, z, s, r) => add(RAPIER.ColliderDesc.cuboid(4 * s, 3 * s, 5 * s), x, y + 2, z, r));
     });
   }

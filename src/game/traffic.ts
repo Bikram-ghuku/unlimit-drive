@@ -5,7 +5,7 @@ import { type Node, routePath } from '../sim/path';
 import type { Physics, XZ } from '../sim/physics';
 import { CarView } from '../view/car';
 import type { Terrain } from '../world/terrain';
-import { CELL, laneOf } from '../world/roads';
+import { laneOf } from '../world/roads';
 
 const PAINTS = [0xe8e6df, 0x3d4a57, 0x9aa3a8, 0x2f5d8a, 0x8a3b32, 0xc7a94b, 0x46614a, 0x1f2326];
 
@@ -32,9 +32,9 @@ export class Traffic {
   }
 
   private spawn(player: XZ) {
-    const roads = this.terrain.roads, pick = () => Math.floor(Math.random() * 3) - 1;
-    const nodes: Node[] = [[Math.floor(player.x / CELL) + pick(), Math.floor(player.z / CELL) + pick()]];
-    while (nodes.length < 7) {
+    const roads = this.terrain.roads;
+    const nodes: Node[] = [roads.nodeNear(player.x, player.z, 1)];
+    while (nodes.length < roads.journey) {
       const last = nodes[nodes.length - 1];
       const next = roads.neighbours(...last).filter((n) => !nodes.some((m) => m[0] === n[0] && m[1] === n[1]));
       if (!next.length) break;

@@ -148,3 +148,21 @@ export function rippleNormals() {
     g.putImageData(d, 0, 0);
   }, false);
 }
+
+/** One storey and one bay of a campus building, 3.2 by 3.4 m: plaster, a sun shade and a window. With `lit`, only the window, for night. */
+export const facade = (lit: boolean) => canvasTexture(256, 256, (g) => {
+  const R = dice(23);
+  g.fillStyle = lit ? '#000' : '#fff'; g.fillRect(0, 0, 256, 256);
+  if (!lit) {
+    for (let i = 0; i < 900; i++) { const l = 190 + R() * 60; g.fillStyle = `rgba(${l},${l},${l - 6},.25)`; g.fillRect(R() * 256, R() * 256, 3 + R() * 16, 2 + R() * 8); }
+    for (let i = 0; i < 9; i++) { g.fillStyle = 'rgba(90,84,74,.10)'; g.fillRect(R() * 256, 16, 2 + R() * 7, 60 + R() * 170); } // monsoon streaks
+    g.fillStyle = '#c9c4b8'; g.fillRect(0, 0, 256, 15); // floor slab
+    g.fillStyle = '#d8d4ca'; g.fillRect(52, 52, 152, 13); g.fillStyle = 'rgba(30,28,26,.35)'; g.fillRect(54, 65, 148, 9);
+    g.fillStyle = '#5d6163'; g.fillRect(62, 70, 132, 112); g.fillStyle = '#cfcabd'; g.fillRect(56, 182, 144, 8);
+  }
+  for (const x of [68, 111, 154]) {
+    const q = g.createLinearGradient(0, 76, 0, 176);
+    if (lit) { q.addColorStop(0, '#ffca7a'); q.addColorStop(1, '#8a5a24'); } else { q.addColorStop(0, '#20282d'); q.addColorStop(1, '#4b5960'); }
+    g.fillStyle = q; g.fillRect(x, 76, 35, 100);
+  }
+});

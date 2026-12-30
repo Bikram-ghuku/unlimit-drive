@@ -130,7 +130,7 @@ export class Car {
     this.onRoad = road.dist < (road.edge ? reach(road.edge, road.s, road.side) : ROAD_HALF) + 0.8;
     if (!this.onRoad && road.edge) { // paved area around a junction
       const e = road.edge, q = road.s < e.len / 2 ? 0 : e.n - 1;
-      this.onRoad = Math.hypot(e.x[q] - this.pose.x, e.z[q] - this.pose.z) < this.terrain.roads.padR(e.i + (q && !e.d ? 1 : 0), e.j + (q && e.d ? 1 : 0));
+      this.onRoad = Math.hypot(e.x[q] - this.pose.x, e.z[q] - this.pose.z) < this.terrain.roads.padR(...(q ? e.b : e.a));
     }
     const grip = (!this.onRoad ? 0.85 : road.edge?.kind === 'track' ? 1.05 : 1.35) * (1 - wet * (this.onRoad ? 0.28 : 0.35));
 

@@ -64,6 +64,7 @@ can stop for fuel or join a race on the way. There is nothing to download and no
 |---|---|
 | **Endless world** | Built in 256 m squares around the car by background threads, then dropped behind it |
 | **Four kinds of road** | 4-lane highways that never dead-end, main roads, narrow country roads and gravel tracks |
+| **IIT Kharagpur** | The real campus roads, halls and departments, at [`/car/iitkgp`](https://129-154-33-115.sslip.io/car/iitkgp/) or by naming a world `iitkgp` |
 | **Real gears** | Automatic, manual, or manual with a clutch that stalls if you get it wrong; engine braking in all three |
 | **Fuel** | The tank empties as you drive; stations stand along the road and on the map |
 | **Racing** | Circuits and sprints against up to 7 AI drivers, or time trials against your own ghost |
@@ -209,6 +210,14 @@ go of <kbd>Shift</kbd>. Too few revs, or stopping in gear, and the engine stalls
 <tr>
 <td colspan="2" align="center">The map: highways in orange, gravel tracks dashed, pumps for fuel and flags for races</td>
 </tr>
+<tr>
+<td><img src="docs/images/campus.jpg" alt="Driving up to the IIT Kharagpur Main Building and its tower"></td>
+<td><img src="docs/images/campus-map.jpg" alt="Map of the IIT Kharagpur campus with halls and departments named"></td>
+</tr>
+<tr>
+<td align="center">Main Building, IIT Kharagpur</td>
+<td align="center">The campus map</td>
+</tr>
 </table>
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
@@ -240,6 +249,10 @@ flowchart LR
   Every fifth line of that grid is a highway. The land is then shaped to meet each road's edge.
 - **No limit on distance.** The physics and view move their origin along with the car, so numbers
   stay small and nothing shakes however far you go.
+- **One fixed place.** The world named `iitkgp` is drawn from OpenStreetMap instead of a seed.
+  `scripts/campus.mjs` turned that data into `src/world/campus.json`, which ships with the game and
+  is only downloaded by players who go there. Building heights, trees, lamps and fuel stations are
+  made up, since the map has little or nothing on them.
 - **Fair opponents.** AI drivers use the same steering and pedals as you, on the same car.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
@@ -255,7 +268,8 @@ src/
   view/    Three.js world, car, sky, tyre marks and textures
   game/    input, sound, traffic, race sessions, map, dial and saved data
   main.ts  menus and the main loop
-test/      tests for the world, roads, races, gearbox and driving
+scripts/   turns OpenStreetMap data into the campus map
+test/      tests for the world, campus, roads, races, gearbox and driving
 deploy/    container nginx config, server compose file and nginx location
 public/    icons, social preview and surface photos
 ```
@@ -272,6 +286,7 @@ public/    icons, social preview and surface photos
 | Gear ratios, stalling and engine braking | `src/sim/gearbox.ts` |
 | AI difficulty | `SKILLS` in `src/sim/ai.ts` |
 | Road widths, traffic speeds and how common each road is | `ROADS` and `kind()` in `src/world/roads.ts` |
+| Campus races and building heights | `scripts/campus.mjs`, then run it again as its first lines explain |
 | Graphics levels | `QUALITY` in `src/view/world.ts` |
 
 Add `?test` to the address to get a `game` object in the browser console, for example
@@ -283,11 +298,12 @@ Add `?test` to the address to get a `game` object in the browser console, for ex
 
 ## Testing
 
-`npm test` runs 37 tests without a browser. Among other things, they check that:
+`npm test` runs 48 tests without a browser. Among other things, they check that:
 
 - the same name always gives the same world, and neighbouring squares meet exactly
 - highways never break, and every fuel station stands on level paving
 - AI drivers finish full races, alone and in a grid of eight, dry and wet
+- the campus roads are all connected, clear of buildings, and an AI driver can finish its races
 - the car stays on its wheels, stalls when it should, and stops when the tank is empty
 
 GitHub Actions runs them on every push and pull request, then builds the image and checks that it
@@ -312,6 +328,7 @@ serves the game.
 ## Acknowledgments
 
 - [Three.js](https://threejs.org) for rendering and [Rapier](https://rapier.rs) for physics
+- [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) for the campus map data (ODbL)
 - [ambientCG](https://ambientcg.com) for the surface photos (CC0)
 - [Overpass](https://overpassfont.org) for the lettering (SIL OFL 1.1)
 

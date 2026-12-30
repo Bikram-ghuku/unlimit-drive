@@ -1,7 +1,9 @@
-import { clamp, fbm, lerp, noise, rand, smoothstep } from './noise';
-import { closest, type Edge, FORECOURT, type Hit, reach, RoadNet, ROAD_HALF, stationOf } from './roads';
+import { clamp, fbm, hashSeed, lerp, noise, rand, smoothstep } from './noise';
+import { along, closest, type Edge, FORECOURT, type Hit, reach, RoadNet, ROAD_HALF, stationOf } from './roads';
 
 export const CHUNK = 256;
+/** The world name `iitkgp` opens a fixed map of IIT Kharagpur. */
+export const CAMPUS_SEED = hashSeed('iitkgp');
 /** Grid cells per chunk side for each level of detail. */
 export const LOD_CELLS = [64, 32, 16];
 export const WATER_Y = 0;
@@ -13,6 +15,10 @@ const REACH = BLEND + FORECOURT + 5;
 /** `road` is the distance to a road, shifted so that ROAD_HALF is always the edge of the paving, whatever its width. */
 export interface Sample { h: number; road: number }
 
+/** What a fixed map supplies in place of the endless world. */
+export interface FixedMap { roads: RoadNet; height(x: number, z: number): number; occupied(x: number, z: number, gap: number): boolean; walls(cx: number, cz: number): Float32Array;
+  start: { x: number; z: number; tx: number; tz: number }; labels: [string, number, number][]; /** outlines for the map screen */ readonly plan: { buildings: Path2D; fields: Path2D } }
+
 export const KINDS = ['pine', 'oak', 'cactus', 'rock', 'house', 'lamp', 'post', 'station'] as const;
 export type Kind = (typeof KINDS)[number];
 /** Six numbers per item: x, y, z (chunk-local), scale, rotation, tint 0..1 */
@@ -20,7 +26,7 @@ export type Scenery = Partial<Record<Kind, Float32Array>>;
 export const ITEM = 6;
 
 export interface MeshData { positions: Float32Array; normals: Float32Array; tint: Uint8Array; splat: Uint8Array; scenery: Scenery | null; grass: Float32Array | null }
-export interface ColliderData { heights: Float32Array; scenery: Scenery }
+export interface ColliderData { heights: Float32Array; scenery: Scenery; /** x, z (chunk-local), half length, height and turn of each building wall */ walls?: Float32Array }
 
 function shuffled(n: number) {
   const a = Uint32Array.from({ length: n }, (_, i) => i);
@@ -31,12 +37,13 @@ function shuffled(n: number) {
 export class Terrain {
   readonly roads: RoadNet;
   private hit: Hit = { dist: 0, y: 0, s: 0, edge: null, side: 1 };
-  constructor(readonly seed: number) {
-    this.roads = new RoadNet(seed, (x, z) => this.base(x, z));
+  constructor(readonly seed: number, readonly fixed: FixedMap | null = null) {
+    this.roads = fixed ? fixed.roads : new RoadNet(seed, (x, z) => this.base(x, z));
   }
 
   /** Natural ground height, before roads are cut in. */
   base(x: number, z: number): number {
+    if (this.fixed) return this.fixed.height(x, z);
     const s = this.seed;
     const mask = smoothstep(0.0, 0.5, noise(s + 11, x / 4300, z / 4300));
     let h = 15 + fbm(s + 1, x / 2600, z / 2600, 2) * 60;
@@ -50,6 +57,7 @@ export class Terrain {
 
   /** Biome weights: [grass, forest, desert, snow], summing to 1. */
   biome(x: number, z: number): [number, number, number, number] {
+    if (this.fixed) { const w = 0.25 + 0.35 * smoothstep(-0.3, 0.4, noise(this.seed + 22, x / 240, z / 240)); return [1 - w, w, 0, 0]; }
     const t = noise(this.seed + 21, x / 5200, z / 5200) + noise(this.seed + 23, x / 300, z / 300) * 0.04;
     const m = noise(this.seed + 22, x / 2400, z / 2400);
     const desert = smoothstep(0.2, 0.32, t), snow = smoothstep(0.24, 0.36, -t);
@@ -73,6 +81,7 @@ export class Terrain {
     }
     out.road = min;
     out.h = wsum > 0 ? lerp(ysum / wsum, base, smoothstep(CORE, BLEND, min)) : base;
+    if (this.fixed) out.h = base; // laid level with the ground, so nothing to cut
     return out;
   }
 
@@ -91,7 +100,7 @@ export class Terrain {
     for (let c = 0; c <= n; c++) for (let r = 0; r <= n; r++) {
       heights[c * (n + 1) + r] = this.sample(cx * CHUNK + c * step, cz * CHUNK + r * step, edges, s).h;
     }
-    return { heights, scenery: this.scenery(cx, cz, edges) };
+    return { heights, scenery: this.scenery(cx, cz, edges), walls: this.fixed?.walls(cx, cz) };
   }
 
   /** Render mesh: grid vertices followed by a skirt that hides gaps between detail levels. */
@@ -168,12 +177,13 @@ export class Terrain {
     const put = (k: Kind, x: number, y: number, z: number, scale: number, rot: number, tint: number) =>
       (lists[k] ??= []).push(x - X, y, z - Z, scale, rot, tint);
 
+    if (this.fixed) this.lamps(cx, cz, edges, put);
     const houses = this.buildings(cx, cz, edges, put);
     for (const e of edges) {
       const f = stationOf(e);
       if (f && Math.floor(f.x / CHUNK) === cx && Math.floor(f.z / CHUNK) === cz) put('station', f.x, f.y, f.z, 1, f.face, 0);
     }
-    for (const e of edges) if (e.half >= ROAD_HALF) for (let q = 7; q < e.n - 6; q += 7) for (const side of [-1, 1]) { // reflector posts
+    if (!this.fixed) for (const e of edges) if (e.half >= ROAD_HALF) for (let q = 7; q < e.n - 6; q += 7) for (const side of [-1, 1]) { // reflector posts
       const tx = e.x[q + 1] - e.x[q - 1], tz = e.z[q + 1] - e.z[q - 1], l = Math.hypot(tx, tz), off = (e.half + 1.3) * side;
       const x = e.x[q] - (tz / l) * off, z = e.z[q] + (tx / l) * off;
       if (Math.floor(x / CHUNK) !== cx || Math.floor(z / CHUNK) !== cz || this.sample(x, z, edges, s).road < ROAD_HALF + 1) continue;
@@ -191,6 +201,7 @@ export class Terrain {
       this.sample(x, z, edges, s);
       if (s.road < ROAD_HALF + 5 || s.h < 1.5) continue;
       if (houses.some((o) => Math.hypot(o[0] - x, o[1] - z) < 11)) continue;
+      if (this.fixed) { if (roll <= trees && !this.fixed.occupied(x, z, 4.5)) put('oak', x, s.h - 0.2, z, 0.9 + 0.7 * R(4), R(3) * Math.PI * 2, R(5) * 0.6); continue; }
       const slope = Math.abs(this.sample(x + 3, z, edges, s2).h - s.h) / 3;
       const rot = R(3) * Math.PI * 2, size = 0.75 + 0.6 * R(4);
       if (roll > trees) { put('rock', x, s.h - 0.2, z, 0.5 + 1.5 * R(4) ** 2, rot, R(5)); continue; }
@@ -202,6 +213,16 @@ export class Terrain {
     const out: Scenery = {};
     for (const k of KINDS) if (lists[k]) out[k] = new Float32Array(lists[k]!);
     return out;
+  }
+
+  /** Street lights down one side of the wider campus roads. */
+  private lamps(cx: number, cz: number, edges: Edge[], put: (k: Kind, x: number, y: number, z: number, scale: number, rot: number, tint: number) => void) {
+    const s = { h: 0, road: 0 };
+    for (const e of edges) if (e.kind === 'main') for (let q = 5; q < e.n - 2; q += 11) {
+      const p = along(e, q * e.ds, e.half + 1.4);
+      if (Math.floor(p.x / CHUNK) !== cx || Math.floor(p.z / CHUNK) !== cz || this.sample(p.x, p.z, edges, s).road < ROAD_HALF + 1 || this.fixed!.occupied(p.x, p.z, 0.5)) continue;
+      put('lamp', p.x, s.h, p.z, 1, Math.atan2(p.tz, -p.tx), 0);
+    }
   }
 
   /** Houses and lamps along the roads around village junctions. */
@@ -235,4 +256,10 @@ export class Terrain {
     }
     return placed;
   }
+}
+
+/** Makes the world for a seed. The campus map is only downloaded when it is wanted. */
+export async function makeTerrain(seed: number): Promise<Terrain> {
+  if (seed !== CAMPUS_SEED) return new Terrain(seed);
+  return new Terrain(seed, (await import('./campus')).campusMap());
 }

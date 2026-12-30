@@ -24,6 +24,11 @@ export function drawMap(cv: HTMLCanvasElement, terrain: Terrain, centre: XZ, up:
   // The image is drawn with +z up and +x to the left, matching P() at up = 0.
   g.drawImage(tile.canvas, (tile.x - centre.x) * -k - tile.half * k, (tile.z - centre.z) * -k - tile.half * k, tile.half * 2 * k, tile.half * 2 * k);
   g.restore();
+  if (terrain.fixed) {
+    g.save(); g.transform(-C * k, -S * k, S * k, -C * k, w / 2 + (centre.x * C - centre.z * S) * k, h / 2 + (centre.x * S + centre.z * C) * k);
+    g.fillStyle = '#6f8a4c'; g.fill(terrain.fixed.plan.fields); g.fillStyle = '#b9a98c'; g.fill(terrain.fixed.plan.buildings);
+    g.restore();
+  }
   g.lineCap = g.lineJoin = 'round';
   const rx = w / 2 / k, rz = h / 2 / k, r = Math.hypot(rx, rz);
   const step = radius > 1500 ? 6 : 3;
@@ -64,12 +69,26 @@ export function drawMap(cv: HTMLCanvasElement, terrain: Terrain, centre: XZ, up:
       g.fillStyle = '#f4f1e8'; g.fillText(route.name, px + 13, py);
     }
   }
+  if (labels && terrain.fixed) names(g, terrain.fixed.labels, P, w, h, found);
   for (const c of s.cars) dot(g, ...P(c.x, c.z), s.course ? 4 : 2.5, s.course ? '#7cc4ee' : '#c4c9c8', '#23282b');
   const [mx, my] = P(s.me.x, s.me.z), a = up - s.heading;
   g.save(); g.translate(mx, my); g.rotate(a);
   g.beginPath(); g.moveTo(0, -9); g.lineTo(6, 7); g.lineTo(0, 4); g.lineTo(-6, 7); g.closePath();
   g.fillStyle = '#ff5a3c'; g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#fff'; g.stroke(); g.restore();
   return found;
+}
+
+/** Place names, biggest places first, skipping any that would overlap. */
+function names(g: CanvasRenderingContext2D, list: [string, number, number][], P: (x: number, z: number) => [number, number], w: number, h: number, flags: { route: Route; px: number; py: number }[]) {
+  g.font = '500 12px "Overpass Variable", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3.5; g.strokeStyle = '#23282b';
+  const used = flags.map((f) => [f.px - 12, f.py - 12, f.px + 20 + f.route.name.length * 7.5, f.py + 12]);
+  for (const [name, x, z] of list) {
+    const [px, y0] = P(x, z), r = g.measureText(name).width / 2 + 5, box = (y: number) => [px - r, y - 9, px + r, y + 9];
+    // Shift a name a little to clear another before giving up on it.
+    const py = [y0, y0 + 14, y0 - 14].find((y) => { const b = box(y); return !used.some((u) => u[0] < b[2] && u[2] > b[0] && u[1] < b[3] && u[3] > b[1]); });
+    if (py === undefined || px < 0 || py < 0 || px > w || py > h) continue;
+    used.push(box(py)); g.strokeText(name, px, py); g.fillStyle = '#e6dcc4'; g.fillText(name, px, py);
+  }
 }
 
 interface Ground { canvas: HTMLCanvasElement; x: number; z: number; half: number }

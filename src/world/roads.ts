@@ -23,11 +23,16 @@ const NODE_FLAT = 24;
 const STEP = 6;
 export const ROAD_MIN_Y = 2.5;
 
+/** A junction: its cell in the endless world, or [index, 0] on a fixed map. */
+export type Node = [number, number];
+
 export interface Edge {
   key: string;
   i: number; j: number;
   /** 0 = towards +x neighbour, 1 = towards +z neighbour */
   d: 0 | 1;
+  /** The junctions at each end. */
+  a: Node; b: Node;
   n: number;
   x: Float64Array; z: Float64Array; y: Float64Array;
   /** spacing between points (uniform) */
@@ -65,6 +70,12 @@ export function stationOf(e: Edge): Station | null {
 }
 
 export class RoadNet {
+  /** Distance from a junction where paths start to cut the corner. */
+  readonly trim: number = 26;
+  /** Junctions in a traffic car's journey. */
+  readonly journey: number = 7;
+  /** Races laid out by hand; null when they are made up from the world's seed. */
+  readonly races: { name: string; kind: 'circuit' | 'sprint'; laps: number; nodes: Node[] }[] | null = null;
   private edges = new Map<string, Edge | null>();
   constructor(readonly seed: number, private base: (x: number, z: number) => number) {}
 
@@ -84,6 +95,12 @@ export class RoadNet {
     return Math.max(ROAD_MIN_Y, y > 45 ? 45 + (y - 45) * 0.4 : y);
   }
 
+  /** A junction close to a point; `spread` picks at random from further away. */
+  nodeNear(x: number, z: number, spread = 0): Node {
+    const pick = () => Math.round((Math.random() * 2 - 1) * spread);
+    return [Math.floor(x / CELL) + pick(), Math.floor(z / CELL) + pick()];
+  }
+
   isVillage(i: number, j: number) { return rand(this.seed, i, j, 5) < 0.38; }
 
   kind(i: number, j: number, d: number): RoadKind {
@@ -94,7 +111,7 @@ export class RoadNet {
   }
 
   /** Radius of the paved circle at a junction. */
-  padR(i: number, j: number) { return this.kind(i, j, 0) === 'highway' || this.kind(i, j, 1) === 'highway' ? 18 : 14; }
+  padR(i: number, j: number): number { return this.kind(i, j, 0) === 'highway' || this.kind(i, j, 1) === 'highway' ? 18 : 14; }
 
   /** Closest fuel station, searching outwards a ring of junctions at a time. */
   stationNear(x: number, z: number, rings = 7): Station | null {
@@ -178,20 +195,8 @@ export class RoadNet {
     }
     const y = this.profile(x, z, ds, this.nodeY(i, j), this.nodeY(bi, bj));
 
-    const nb = Math.ceil((n - 1) / BLOCK), blocks = new Float64Array(nb * 4);
-    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-    for (let q = 0; q < nb; q++) {
-      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-      for (let p = q * BLOCK; p <= Math.min(n - 1, (q + 1) * BLOCK); p++) {
-        x0 = Math.min(x0, x[p]); x1 = Math.max(x1, x[p]);
-        z0 = Math.min(z0, z[p]); z1 = Math.max(z1, z[p]);
-      }
-      blocks.set([x0, x1, z0, z1], q * 4);
-      minX = Math.min(minX, x0); maxX = Math.max(maxX, x1);
-      minZ = Math.min(minZ, z0); maxZ = Math.max(maxZ, z1);
-    }
     const station = this.placeStation(i, j, d, kind, x, z, y, ds, len);
-    return { key, i, j, d, n, x, z, y, ds, len, kind, half: ROADS[kind].half, station, stationSide: rand(this.seed, i, j, 52 + d) < 0.5 ? 1 : -1, minX, maxX, minZ, maxZ, blocks };
+    return { key, i, j, d, a: [i, j], b: [bi, bj], n, x, z, y, ds, len, kind, half: ROADS[kind].half, station, stationSide: rand(this.seed, i, j, 52 + d) < 0.5 ? 1 : -1, ...bounds(x, z) };
   }
 
   /** Picks a straight, level stretch away from the junctions, if this road gets a station. */
@@ -258,6 +263,24 @@ export class RoadNet {
     }
     return best;
   }
+}
+
+/** Bounding boxes of a road and of its runs of BLOCK segments. */
+export function bounds(x: Float64Array, z: Float64Array) {
+  const n = x.length;
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  const nb = Math.ceil((n - 1) / BLOCK), blocks = new Float64Array(nb * 4);
+  for (let q = 0; q < nb; q++) {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let p = q * BLOCK; p <= Math.min(n - 1, (q + 1) * BLOCK); p++) {
+      x0 = Math.min(x0, x[p]); x1 = Math.max(x1, x[p]);
+      z0 = Math.min(z0, z[p]); z1 = Math.max(z1, z[p]);
+    }
+    blocks.set([x0, x1, z0, z1], q * 4);
+    minX = Math.min(minX, x0); maxX = Math.max(maxX, x1);
+    minZ = Math.min(minZ, z0); maxZ = Math.max(maxZ, z1);
+  }
+  return { minX, maxX, minZ, maxZ, blocks };
 }
 
 /** Closest point on one road, if nearer than `max`. Writes into `out`. */

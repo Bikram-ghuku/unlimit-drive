@@ -1,9 +1,7 @@
 import { clamp } from '../world/noise';
-import { type RoadNet, ROAD_HALF } from '../world/roads';
+import { type Node, type RoadNet, ROAD_HALF } from '../world/roads';
 
-export type Node = [number, number];
-/** Distance from a junction where a path leaves the road centre to cut the corner. */
-export const TRIM = 26;
+export type { Node };
 
 /** x, z and, when known, the road's half-width. */
 type Pt = [number, number, number?];
@@ -94,10 +92,10 @@ export function routePath(roads: RoadNet, nodes: Node[], closed: boolean, start 
   for (let i = 0; i < count; i++) {
     const link = roads.between(nodes[i], nodes[(i + 1) % nodes.length]);
     if (!link) throw new Error('Route uses a road that does not exist');
-    const { edge: e, reversed } = link, leg: Pt[] = [];
+    const { edge: e, reversed } = link, leg: Pt[] = [], trim = Math.min(roads.trim, e.len * 0.3);
     for (let q = 0; q < e.n; q++) {
       const s = q * e.ds;
-      if (s >= TRIM && s <= e.len - TRIM) leg.push([e.x[q], e.z[q], e.half]);
+      if (s >= trim && s <= e.len - trim) leg.push([e.x[q], e.z[q], e.half]);
     }
     legs.push(reversed ? leg.reverse() : leg);
   }
@@ -116,7 +114,7 @@ export function routePath(roads: RoadNet, nodes: Node[], closed: boolean, start 
   });
   if (closed) {
     pts.push(...corner(pts[pts.length - 1], nodes[0], pts[0]));
-    const skip = Math.min(legs[0].length - 2, Math.round(start / 6));
+    const skip = Math.min(legs[0].length - 2, Math.round(start / 6)); // about `start` metres in; the first road is long enough
     pts.push(...pts.splice(0, skip));
   }
   return new Path(pts, closed);

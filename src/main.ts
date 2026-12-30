@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, hashSeed, noise } from './world/noise';
-import { CHUNK, Terrain } from './world/terrain';
+import { CHUNK, makeTerrain } from './world/terrain';
 import { along, CELL, laneOf, type Station } from './world/roads';
 import { Jobs } from './world/jobs';
 import { DT, Physics, type XZ } from './sim/physics';
@@ -27,13 +27,15 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const clockText = (t: number) => `${Math.floor(t / 60)}:${(Math.floor((t % 60) * 100) / 100).toFixed(2).padStart(5, '0')}`;
 
 const params = new URLSearchParams(location.search);
-const seedText = params.get('seed') || store.get('seed', 'home');
+/** The campus map answers to a few spellings, and has its own page at /iitkgp. */
+const tidySeed = (s: string) => (/^\s*(iit[\s-]*(kgp|kharagpur)|kharagpur|kgp)\s*$/i.test(s) ? 'iitkgp' : s);
+const seedText = tidySeed(params.get('seed') || (/\/iitkgp\/?$/.test(location.pathname) ? 'iitkgp' : store.get('seed', 'home')));
 store.set('seed', seedText);
 const settings: Settings = { ...DEFAULTS, ...store.get<Partial<Settings>>('settings', {}) };
 if (!(settings.quality in QUALITY)) settings.quality = 'medium';
 
-const [photos] = await Promise.all([loadPhotos(), Physics.init(), document.fonts.load('600 40px "Overpass Variable"')]);
-const terrain = new Terrain(hashSeed(seedText)), jobs = new Jobs(terrain.seed);
+const [photos, terrain] = await Promise.all([loadPhotos(), makeTerrain(hashSeed(seedText)), Physics.init(), document.fonts.load('600 40px "Overpass Variable"')]);
+const jobs = new Jobs(terrain.seed);
 const phys = new Physics((cx, cz, done) => jobs.collider(cx, cz, done));
 
 const renderer = new THREE.WebGLRenderer({ canvas: $<HTMLCanvasElement>('view'), antialias: true, powerPreference: 'high-performance' });
@@ -49,14 +51,15 @@ function roadSpot(near: XZ): { x: number; z: number; heading: number; lane: numb
   for (const r of [60, 300, 900, 2500]) {
     const h = terrain.roads.nearest(near.x, near.z, r), e = h.edge;
     if (!e) continue;
-    const p = along(e, clamp(h.s, 30, e.len - 30), laneOf(e.half));
+    const m = Math.min(30, e.len / 2), p = along(e, clamp(h.s, m, e.len - m), laneOf(e.half));
     return { x: p.x, z: p.z, heading: Math.atan2(p.tx, p.tz), lane: laneOf(e.half) };
   }
   return { ...near, heading: 0, lane: 0 };
 }
 const spotKey = `spot:${seedText}`;
 const saved = store.get<{ x: number; z: number; heading: number } | null>(spotKey, null);
-const home = roadSpot({ x: 300, z: 300 });
+const first = terrain.fixed?.start, home = roadSpot(first ?? { x: 300, z: 300 });
+if (first && Math.sin(home.heading) * (first.tx - home.x) + Math.cos(home.heading) * (first.tz - home.z) < 0) home.heading = oppositeLane(home);
 const spot = saved && Number.isFinite(saved.x + saved.z + saved.heading) ? saved : home;
 phys.recentre(spot, 0);
 const player = new Car(phys, terrain, spot.x, spot.z, spot.heading);
@@ -65,6 +68,7 @@ player.fuel = clamp(store.get('fuel', 1), 0, 1);
 player.setTransmission(settings.gearbox);
 const playerView = new CarView(scene, new THREE.Color(settings.color).getHex());
 const world = new WorldView(scene, terrain, jobs, phys.origin, QUALITY[settings.quality], photos);
+if (terrain.fixed) world.useCampus((await import('./view/campus')).CampusView);
 const post = new Post(renderer, scene, camera), marks = new Marks(scene);
 const traffic = new Traffic(scene, phys, terrain);
 
@@ -237,7 +241,11 @@ function updateBeacons(dt: number) {
 }
 
 // ---------------------------------------------------------------- map
-function openMap() { mapView.x = player.pose.x; mapView.z = player.pose.z; show('map'); }
+function openMap() {
+  mapView.x = player.pose.x; mapView.z = player.pose.z;
+  if (terrain.fixed) Object.assign(mapView, { x: -150, z: -50, radius: 1200 }); // the whole campus
+  show('map');
+}
 const big = $<HTMLCanvasElement>('bigmap');
 let drag: { x: number; y: number; moved: number } | null = null;
 big.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, moved: 0 }; big.setPointerCapture(e.pointerId); });
@@ -279,9 +287,13 @@ $('share').onclick = async () => {
 $('world').onsubmit = (e) => {
   e.preventDefault();
   const v = $<HTMLInputElement>('seed').value.trim();
-  if (v) { savePosition(); location.search = new URLSearchParams({ seed: v }).toString(); }
+  if (v) { savePosition(); location.href = new URL('?' + new URLSearchParams({ seed: v }), document.baseURI).href; }
 };
 $<HTMLInputElement>('seed').value = seedText;
+if (terrain.fixed) {
+  $('pitch').textContent = 'You are at IIT Kharagpur, on the real campus roads. Start at the Main Building and drive, or find a race on the map.';
+  $('campusLink').hidden = true; $('credit').hidden = false;
+}
 const form = $<HTMLFormElement>('settings');
 for (const [k, v] of Object.entries(settings)) { const el = (form.elements as any)[k]; if (el) el.value = String(v); }
 form.oninput = () => {
@@ -490,7 +502,7 @@ requestAnimationFrame(frame);
 
 // Handles for the automated browser check (?test in the address).
 if (testing) {
-  const nodeNear = (p: XZ): Node => [Math.floor(p.x / CELL), Math.floor(p.z / CELL)];
+  const nodeNear = (p: XZ): Node => terrain.roads.nodeNear(p.x, p.z);
   Object.assign(window, {
     game: {
       player, terrain, phys, world, sky, perf, traffic, renderer, startRace, settings,
